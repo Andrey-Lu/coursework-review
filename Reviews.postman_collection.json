@@ -1,0 +1,378 @@
+{
+  "info": {
+    "name": "КПиР 5. Журнал проверки курсовых работ",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "workId",
+      "value": "1"
+    },
+    {
+      "key": "version",
+      "value": "1"
+    },
+    {
+      "key": "reviewId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Записать возврат на доработку",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/reviews/",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"coursework_id\": {{workId}},\n  \"version\": {{version}},\n  \"similarity\": 38,\n  \"detailed_check\": true,\n  \"decision\": \"revise\",\n  \"grade\": null,\n  \"due_date\": \"2027-02-15\",\n  \"feedback\": \"Уточнить источники в главе 2.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset(\"reviewId\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) { pm.collectionVariables.set(\"reviewId\", String(pm.response.json().id)); } else { pm.execution.setNextRequest(null); }",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"decision\": \"revise\", \"grade\": null}));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Прочитать проверку",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"similarity\": 38}));",
+              "pm.test(\"Тот же id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Получить список с данными работы",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reviews/?coursework_id={{workId}}&with_coursework=true",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Вложенная работа\", () => pm.expect(pm.response.json().some(r => String(r.id) === pm.collectionVariables.get(\"reviewId\") && r.coursework.threshold === 30)).to.be.true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Отклонить дубликат версии",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/reviews/",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"coursework_id\": {{workId}},\n  \"version\": {{version}},\n  \"similarity\": 38,\n  \"detailed_check\": true,\n  \"decision\": \"revise\",\n  \"grade\": null,\n  \"due_date\": \"2027-02-15\",\n  \"feedback\": \"Уточнить источники в главе 2.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Описание ошибки\", () => pm.expect(pm.response.json()).to.have.property(\"detail\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Заменить решение целиком",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"similarity\": 38,\n  \"detailed_check\": true,\n  \"decision\": \"admit\",\n  \"grade\": 4,\n  \"due_date\": null,\n  \"feedback\": \"Цитаты проверены. Допуск обоснован.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"similarity\": 38, \"detailed_check\": true, \"decision\": \"admit\", \"grade\": 4, \"due_date\": null, \"feedback\": \"Цитаты проверены. Допуск обоснован.\"}));",
+              "pm.test(\"Тот же id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Повторить PUT",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"similarity\": 38,\n  \"detailed_check\": true,\n  \"decision\": \"admit\",\n  \"grade\": 4,\n  \"due_date\": null,\n  \"feedback\": \"Цитаты проверены. Допуск обоснован.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"similarity\": 38, \"detailed_check\": true, \"decision\": \"admit\", \"grade\": 4, \"due_date\": null, \"feedback\": \"Цитаты проверены. Допуск обоснован.\"}));",
+              "pm.test(\"Тот же id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Уточнить только комментарий",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"feedback\": \"Ссылки проверены, к защите допущен.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"similarity\": 38, \"detailed_check\": true, \"decision\": \"admit\", \"grade\": 4, \"due_date\": null, \"feedback\": \"Ссылки проверены, к защите допущен.\"}));",
+              "pm.test(\"Тот же id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Отклонить неполный PUT",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"feedback\": \"Ссылки проверены, к защите допущен.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Описание ошибки\", () => pm.expect(pm.response.json()).to.have.property(\"detail\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Отклонить допуск без детальной проверки",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"detailed_check\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Описание ошибки\", () => pm.expect(pm.response.json()).to.have.property(\"detail\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Сверить сохранённые значения",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Содержимое записи\", () => pm.expect(pm.response.json()).to.include({\"similarity\": 38, \"detailed_check\": true, \"decision\": \"admit\", \"grade\": 4, \"due_date\": null, \"feedback\": \"Ссылки проверены, к защите допущен.\"}));",
+              "pm.test(\"Тот же id\", () => pm.expect(String(pm.response.json().id)).to.eql(pm.collectionVariables.get(\"reviewId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Удалить учебную проверку",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Проверить удаление",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reviews/{{reviewId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Описание ошибки\", () => pm.expect(pm.response.json()).to.have.property(\"detail\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
